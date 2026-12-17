@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KB1K Probe</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1f23; --muted: #646a73;
+    --line: #dcd9d1; --accent: #0b6e5f; --accent-ink: #ffffff;
+    --ok: #1a7f4b; --bad: #b3261e; --code-bg: #efede7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --panel: #1e2125; --ink: #e8e6e1; --muted: #9aa0a8;
+      --line: #33373d; --accent: #4fc3ae; --accent-ink: #0c1f1b;
+      --ok: #6fd39a; --bad: #ff8a80; --code-bg: #262a2f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1000px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  p.lead { margin: 0 0 20px; color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  button {
+    font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  #status { margin-top: 12px; font-weight: 600; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code, pre, td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px; margin: 0; max-height: 340px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; word-break: break-all; }
+  ul.plain { margin: 0; padding-left: 18px; color: var(--muted); }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>KB1K Probe</h1>
+  <p class="lead">Reads the current settings from a FiiO KB1 / KB1K keypad. It only sends read requests and never saves anything to the keypad.</p>
+
+  <section>
+    <div class="row">
+      <button id="connect">Connect and read</button>
+      <button id="copy" class="secondary" disabled>Copy report</button>
+    </div>
+    <div id="status"></div>
+    <div id="selftest" class="empty" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <h2>Device</h2>
+    <dl id="device"><dt class="empty">Not connected</dt><dd></dd></dl>
+  </section>
+
+  <section>
+    <h2>Key map</h2>
+    <div class="scroll" id="keymap"><span class="empty">No data yet</span></div>
+  </section>
+
+  <section>
+    <h2>Legacy button table</h2>
+    <div class="scroll" id="buttons"><span class="empty">No data yet</span></div>
+  </section>
+
+  <section>
+    <h2>Lighting entries</h2>
+    <div class="scroll" id="lighting"><span class="empty">No data yet</span></div>
+  </section>
+
+  <section>
+    <h2>Scripts</h2>
+    <div class="scroll" id="scripts"><span class="empty">No data yet</span></div>
+  </section>
+
+  <section>
+    <h2>Newer protocol (report 33)</h2>
+    <div class="scroll" id="v2"><span class="empty">No data yet</span></div>
+  </section>
+
+  <section>
+    <h2>Packet log</h2>
+    <pre id="log">(empty)</pre>
+  </section>
+
+  <section>
+    <h2>What this page sends</h2>
+    <ul class="plain">
+      <li>Read requests only: presence check, device ID, device name, key map, button table, lighting, the first script names and script bytes, and on the newer protocol the device info and key settings.</li>
+      <li>It refuses to send anything else: no writes, no save-to-flash, no stored passwords or text, no firmware commands.</li>
+      <li>It makes no network requests. The report stays on this page until you copy it.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// ---- Protocol (from Sayobot/Sayo_CLI o2_protocol.cpp, MIT) -----------------
+const VENDOR_ID = 0x8089;
+const USAGE_PAGE = 0xFF00;
+const REPORT_ID = 0x02;
+const DATA_BYTES = 63;          // 64-byte report minus the report ID
+const MAX_INDEX = 64;           // hard cap on per-key loops
+const TIMEOUT_MS = 1000;
+
+const CMD = { CHECK: 0x00, BUTTONS: 0x06, LIGHTING: 0x07, NAME: 0x08, KEYMAP: 0x16, SCRIPT_DATA: 0xF0, SCRIPT_NAME: 0xF1, DEV_ID: 0xFE };
+const SCRIPT_READ_LIMIT = 2048;   // highest address the allowlist lets through
+const SCRIPT_READ_BYTES = 120;    // how much of the selected slot a run actually reads   // bytes of script storage to read at most
+
+// The only packets this page may send. Everything else is refused.
+function isAllowed(cmd, payload) {
+  const p = Array.from(payload);
+  switch (cmd) {
+    case CMD.CHECK:
+    case CMD.DEV_ID:
+      return p.length === 0;
+    case CMD.NAME:
+      return p.length === 1 && p[0] === 0;
+    case CMD.SCRIPT_DATA:           // two bytes = an address to read from; anything longer would be a write
+      return p.length === 2 && p.every((b) => Number.isInteger(b) && b >= 0 && b <= 255) && p[0] * 256 + p[1] < SCRIPT_READ_LIMIT;
+    case CMD.KEYMAP:
+    case CMD.BUTTONS:
+    case CMD.LIGHTING:
+    case CMD.SCRIPT_NAME:
+      return p.length === 2 && p[0] === 0 && Number.isInteger(p[1]) && p[1] >= 0 && p[1] < MAX_INDEX;
+    default:
+      return false;
+  }
+}
+
+function buildPacket(cmd, payload) {
+  if (!isAllowed(cmd, payload)) {
+    throw new Error("Refused: packet is not on the read-only allowlist (cmd 0x" + hex(cmd) + ")");
+  }
+  const out = new Uint8Array(DATA_BYTES);
+  out[0] = cmd;
+  out[1] = payload.length;
+  out.set(payload, 2);
+  let sum = REPORT_ID + cmd + payload.length;
+  for (const b of payload) sum += b;
+  out[2 + payload.length] = sum & 0xFF;
+  return out;
+}
+
+// ---- Helpers ---------------------------------------------------------------
+const hex = (n, w = 2) => n.toString(16).toUpperCase().padStart(w, "0");
+const hexBytes = (bytes) => Array.from(bytes, (b) => hex(b)).join(" ");
+const u16 = (p, i) => p[i] | (p[i + 1] << 8);
+const $ = (id) => document.getElementById(id);
+
+const MODIFIERS = ["LCtrl", "LShift", "LAlt", "LCmd", "RCtrl", "RShift", "RAlt", "RCmd"];
+function modifierNames(byte) {
+  const names = MODIFIERS.filter((_, bit) => byte & (1 << bit));
+  return names.length ? names.join("+") : "";
+}
+function keyName(code) {
+  if (code === 0) return "";
+  if (code >= 4 && code <= 29) return String.fromCharCode(61 + code).toUpperCase();
+  if (code >= 30 && code <= 38) return String(code - 29);
+  if (code === 39) return "0";
+  if (code >= 58 && code <= 69) return "F" + (code - 57);
+  if (code >= 104 && code <= 115) return "F" + (code - 91);
+  const named = { 40: "Enter", 41: "Esc", 42: "Backspace", 43: "Tab", 44: "Space", 74: "Home", 75: "PgUp",
+    76: "Delete", 77: "End", 78: "PgDn", 79: "Right", 80: "Left", 81: "Down", 82: "Up" };
+  return named[code] || "0x" + hex(code);
+}
+// Mode 1 is "keyboard" per the open-source write-ups. Other modes are not decoded yet.
+function describeLayer(layer) {
+  if (layer.mode === 0 && layer.values.every((v) => v === 0)) return "—";
+  if (layer.mode === 1) {
+    const parts = [modifierNames(layer.values[0]), ...layer.values.slice(1).map(keyName)].filter(Boolean);
+    return "keyboard: " + (parts.join(" + ") || "(none)");
+  }
+  return "mode " + layer.mode + ": " + hexBytes(layer.values);
+}
+
+// ---- State -----------------------------------------------------------------
+const report = { generatedAt: null, device: null, check: null, deviceId: null, name: null,
+  keymap: [], buttons: [], lighting: [], scriptNames: [], scriptData: [], v2: [], log: [] };
+let device = null;
+let pending = null;
+
+function log(dir, bytes, note) {
+  report.log.push({ dir, hex: hexBytes(bytes), note: note || undefined });
+  const line = (dir === "tx" ? "→ " : "← ") + hexBytes(bytes) + (note ? "   " + note : "");
+  const el = $("log");
+  el.textContent = el.textContent === "(empty)" ? line : el.textContent + "\n" + line;
+  el.scrollTop = el.scrollHeight;
+}
+function setStatus(text, cls) {
+  const el = $("status");
+  el.textContent = text;
+  el.className = cls || "";
+}
+
+// ---- Transport -------------------------------------------------------------
+function onInputReport(event) {
+  if (event.reportId !== REPORT_ID || !pending) return;
+  const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
+  const resolve = pending;
+  pending = null;
+  resolve(data);
+}
+
+// Sends one allowlisted read and returns { status, payload } or null on timeout.
+async function request(cmd, payload) {
+  const packet = buildPacket(cmd, payload);
+  const reply = new Promise((resolve) => { pending = resolve; });
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS));
+  log("tx", packet.subarray(0, 3 + payload.length));
+  await device.sendReport(REPORT_ID, packet);
+  const data = await Promise.race([reply, timeout]);
+  pending = null;
+  if (!data) { log("rx", [], "timeout"); return null; }
+  const len = Math.min(data[1], data.length - 2);
+  log("rx", data.subarray(0, 2 + len + 1));
+  return { status: data[0], payload: Array.from(data.subarray(2, 2 + len)) };
+}
+
+async function readIndexed(cmd, decode, limit = MAX_INDEX) {
+  const rows = [];
+  for (let n = 0; n < limit; n++) {
+    const r = await request(cmd, [0, n]);
+    if (!r || r.status !== 0) break;
+    if (r.payload.length > 1 && r.payload[1] !== n) break;   // keypad wrapped or answered for another index
+    rows.push(decode(n, r.payload));
+  }
+  return rows;
+}
+
+// ---- Newer protocol (report 0x21), read requests only -------------------------
+// Packet layout from community notes on the SayoDevice O3C: report id, echo, 16-bit checksum, then one command
+// of [length (2 bytes, low first), command, index]. A command with no data after its header is a read; this
+// page cannot build one with data.
+const V2_REPORT_ID = 0x21;
+const V2_ECHO = 3;
+const V2_INFO = 0x00, V2_KEY = 0x10;
+const V2_KEY_READS = 8;
+const V2_QUIET_MS = 300;
+let v2Replies = null;
+function buildV2Read(cmd, index) {
+  if (!(cmd === V2_INFO && index === 0) && !(cmd === V2_KEY && Number.isInteger(index) && index >= 0 && index < V2_KEY_READS)) {
+    throw new Error("Refused: not an allowed read on the newer protocol");
+  }
+  const packet = new Uint8Array(64);
+  packet.set([V2_REPORT_ID, V2_ECHO, 0, 0, 4, 0, cmd, index]);
+  let sum = 0;
+  for (let i = 0; i < packet.length; i += 2) sum += packet[i] | (packet[i + 1] << 8);
+  packet[2] = sum & 0xFF;
+  packet[3] = (sum >> 8) & 0xFF;
+  return packet;
+}
+function onV2Report(event) {
+  if (event.reportId !== V2_REPORT_ID || !v2Replies) return;
+  v2Replies.push(new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength).slice());
+}
+// Sends one read and collects every reply report until the keypad has been quiet for a moment.
+async function requestV2(cmd, index) {
+  const packet = buildV2Read(cmd, index);
+  v2Replies = [];
+  log("tx", packet.subarray(0, 8), "report 33");
+  await device.sendReport(V2_REPORT_ID, packet.subarray(1));
+  for (let seen = -1, waited = 0; seen !== v2Replies.length && waited < 2000; waited += V2_QUIET_MS) {
+    seen = v2Replies.length;
+    await new Promise((resolve) => setTimeout(resolve, V2_QUIET_MS));
+  }
+  const replies = v2Replies.map((r) => hexBytes(r));
+  v2Replies = null;
+  replies.forEach((r) => log("rx", [], "report 33: " + r));
+  if (!replies.length) log("rx", [], "report 33: no reply");
+  return { cmd, index, replies };
+}
+async function readV2() {
+  if (!device.collections.some((c) => c.outputReports.some((r) => r.reportId === V2_REPORT_ID))) return [];
+  const rows = [await requestV2(V2_INFO, 0)];
+  if (!rows[0].replies.length) return rows;
+  for (let n = 0; n < V2_KEY_READS; n++) rows.push(await requestV2(V2_KEY, n));
+  return rows;
+}
+
+// ---- Decoders --------------------------------------------------------------
+function decodeKeymap(n, p) {
+  const layers = [];
+  for (let off = 16; off + 6 <= p.length; off += 6) {
+    layers.push({ mode: p[off], values: p.slice(off + 2, off + 6) });
+  }
+  return { number: n, mode: p[2], type: p[3], siteX: u16(p, 4), siteY: u16(p, 6),
+    shapeX: u16(p, 10), shapeY: u16(p, 12), shapeR: u16(p, 14), layers, raw: hexBytes(p) };
+}
+function decodeButton(n, p) {
+  return { number: n, type: p[2], values: p.slice(4, 8), raw: hexBytes(p) };
+}
+function decodeLighting(n, p) {
+  return { number: n, type: p[2], event: p[3], cmdLen: p[4], values: p.slice(5, 9), raw: hexBytes(p) };
+}
+function decodeScriptName(n, p) {
+  const text = p.slice(2).filter((b) => b >= 32 && b < 127).map((b) => String.fromCharCode(b)).join("");
+  return { number: n, selected: p[0], text, raw: hexBytes(p) };
+}
+async function readScriptData() {
+  const chunks = [];
+  for (let addr = 0; addr < SCRIPT_READ_BYTES;) {
+    const r = await request(CMD.SCRIPT_DATA, [addr >> 8, addr & 0xFF]);
+    if (!r || r.status !== 0 || r.payload.length === 0) break;
+    chunks.push({ address: addr, raw: hexBytes(r.payload) });
+    addr += r.payload.length;
+  }
+  return chunks;
+}
+function decodeName(p) {
+  let s = "";
+  for (let i = 0; i + 1 < p.length; i += 2) {
+    const c = u16(p, i);
+    if (c === 0) break;
+    s += String.fromCharCode(c);
+  }
+  return s;
+}
+
+// ---- Rendering -------------------------------------------------------------
+function table(headers, rows) {
+  if (!rows.length) return '<span class="empty">The keypad returned no entries for this request.</span>';
+  const esc = (v) => String(v).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const head = "<tr>" + headers.map((h) => "<th>" + esc(h) + "</th>").join("") + "</tr>";
+  const body = rows.map((r) => "<tr>" + r.map((c) => '<td class="mono">' + esc(c) + "</td>").join("") + "</tr>").join("");
+  return "<table>" + head + body + "</table>";
+}
+function renderDevice() {
+  const d = report.device, c = report.check, id = report.deviceId;
+  const rows = [
+    ["Product", d.productName],
+    ["USB IDs", "vendor 0x" + hex(d.vendorId, 4) + ", product 0x" + hex(d.productId, 4)],
+    ["Presence check", c ? (c.status === 0 ? "OK" : "status " + c.status) + ", payload: " + (hexBytes(c.payload) || "(none)") : "no reply"],
+    ["Firmware version", c && c.version != null ? String(c.version) : "not reported"],
+    ["Model code", c && c.model != null ? String(c.model) : "not reported"],
+    ["Device ID", id ? id.join(", ") : "not reported"],
+    ["Name (best effort)", report.name ? report.name.text + "   [" + report.name.raw + "]" : "not reported"],
+  ];
+  $("device").innerHTML = "";
+  for (const [k, v] of rows) {
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v;
+    $("device").append(dt, dd);
+  }
+}
+function renderTables() {
+  const maxLayers = Math.max(0, ...report.keymap.map((k) => k.layers.length));
+  const layerHeads = Array.from({ length: maxLayers }, (_, i) => "Layer " + i);
+  $("keymap").innerHTML = table(
+    ["Key", "Mode", "Type", "Position x,y", "Shape x,y,r", ...layerHeads],
+    report.keymap.map((k) => [k.number, k.mode, k.type, k.siteX + "," + k.siteY,
+      k.shapeX + "," + k.shapeY + "," + k.shapeR,
+      ...Array.from({ length: maxLayers }, (_, i) => k.layers[i] ? describeLayer(k.layers[i]) : "")]));
+  $("buttons").innerHTML = table(["Button", "Type", "Values", "Raw payload"],
+    report.buttons.map((b) => [b.number, b.type, hexBytes(b.values), b.raw]));
+  $("lighting").innerHTML = table(["Entry", "Type", "Event", "Cmd len", "Values", "Raw payload"],
+    report.lighting.map((l) => [l.number, l.type, l.event, l.cmdLen, hexBytes(l.values), l.raw]));
+  $("scripts").innerHTML = table(["Slot", "Flag", "Name", "Raw payload"],
+    report.scriptNames.map((n) => [n.number, n.selected, n.text, n.raw]))
+    + table(["Address", "Script storage bytes"], report.scriptData.map((c) => [c.address, c.raw]));
+  $("v2").innerHTML = table(["Command", "Index", "Replies (without the report id)"],
+    report.v2.map((r) => ["0x" + hex(r.cmd), r.index, r.replies.join(" | ") || "(no reply)"]));
+}
+
+// ---- Main flow -------------------------------------------------------------
+async function connectAndRead() {
+  $("connect").disabled = true;
+  try {
+    const picked = await navigator.hid.requestDevice({ filters: [{ vendorId: VENDOR_ID, usagePage: USAGE_PAGE }] });
+    device = picked.find((d) => d.collections.some((c) =>
+      c.usagePage === USAGE_PAGE && c.outputReports.some((r) => r.reportId === REPORT_ID))) || picked[0];
+    if (!device) { setStatus("No device selected.", "bad"); return; }
+    if (!device.opened) {
+      try {
+        await device.open();
+      } catch (err) {
+        throw new Error("macOS refused to open the keypad (" + (err.message || err) + "). " +
+          "Allow this browser under System Settings > Privacy & Security > Input Monitoring, " +
+          "then quit and reopen the browser and try again.");
+      }
+    }
+    device.addEventListener("inputreport", onInputReport);
+    device.addEventListener("inputreport", onV2Report);
+
+    report.generatedAt = new Date().toISOString();
+    report.device = { productName: device.productName, vendorId: device.vendorId, productId: device.productId,
+      collections: device.collections.map((c) => ({ usagePage: c.usagePage, usage: c.usage,
+        inputReportIds: c.inputReports.map((r) => r.reportId), outputReportIds: c.outputReports.map((r) => r.reportId) })) };
+    report.keymap = []; report.buttons = []; report.lighting = []; report.scriptNames = []; report.scriptData = []; report.v2 = [];
+
+    setStatus("Reading…");
+    const check = await request(CMD.CHECK, []);
+    if (check) {
+      const p = check.payload;
+      report.check = { status: check.status, payload: p,
+        version: p.length >= 2 ? p[0] * 256 + p[1] : null,
+        model: p.length >= 4 ? p[2] * 256 + p[3] : null };
+    } else {
+      report.check = null;
+    }
+    const id = await request(CMD.DEV_ID, []);
+    report.deviceId = id && id.status === 0 && id.payload.length >= 4 ? [u16(id.payload, 0), u16(id.payload, 2)] : null;
+    const name = await request(CMD.NAME, [0]);
+    report.name = name && name.status === 0 ? { text: decodeName(name.payload), raw: hexBytes(name.payload) } : null;
+
+    report.keymap = await readIndexed(CMD.KEYMAP, decodeKeymap);
+    report.buttons = await readIndexed(CMD.BUTTONS, decodeButton);
+    report.lighting = await readIndexed(CMD.LIGHTING, decodeLighting);
+    report.scriptNames = await readIndexed(CMD.SCRIPT_NAME, decodeScriptName, 4);
+    report.scriptData = await readScriptData();
+    report.v2 = await readV2();
+
+    renderDevice();
+    renderTables();
+    $("copy").disabled = false;
+    const got = report.check || report.keymap.length || report.buttons.length;
+    setStatus(got
+      ? "Done: " + report.keymap.length + " key map entries, " + report.buttons.length + " buttons, " + report.lighting.length + " lighting entries."
+      : "Connected, but the keypad did not answer any request. Copy the report anyway; the log shows what was tried.",
+      got ? "ok" : "bad");
+  } catch (err) {
+    setStatus(err.message || String(err), "bad");
+  } finally {
+    $("connect").disabled = !("hid" in navigator);
+  }
+}
+
+async function copyReport() {
+  const text = JSON.stringify(report, null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus("Report copied to the clipboard.", "ok");
+  } catch {
+    $("log").textContent = text;
+    setStatus("Clipboard was blocked. The report is shown in the packet log box; select and copy it there.", "bad");
+  }
+}
+
+// ---- Self-test (runs on load, needs no device) -----------------------------
+function selfTest() {
+  const mustAllow = [[0x00, []], [0xFE, []], [0x08, [0]], [0x16, [0, 0]], [0x06, [0, 5]], [0x07, [0, 63]],
+    [0xF1, [0, 3]], [0xF0, [0, 0]], [0xF0, [7, 255]]];
+  const mustRefuse = [
+    [0x16, [1, 0]],                 // key map write
+    [0x06, [1, 0]], [0x07, [1, 0]], // button / lighting write
+    [0x08, [1]],                    // rename
+    [0x04, [0x72, 0x96]],           // save to flash
+    [0x00, [22, 3, 36, 0]],         // time-setting handshake
+    [0x0B, [0, 0]], [0x09, [0]],    // stored passwords / text
+    [0xF0, [0, 0, 255]], [0xF0, [8, 0]], [0xF1, [1, 0]], // script write, read past the limit, script rename
+    [0x01, []], [0x16, [0, 64]], [0x16, [0, 0, 0]],
+  ];
+  const failures = [];
+  for (const [c, p] of mustAllow) if (!isAllowed(c, p)) failures.push("should allow 0x" + hex(c));
+  for (const [c, p] of mustRefuse) if (isAllowed(c, p)) failures.push("should refuse 0x" + hex(c) + " [" + p + "]");
+  const pkt = buildPacket(0x16, [0, 3]);
+  if (!(pkt[0] === 0x16 && pkt[1] === 2 && pkt[2] === 0 && pkt[3] === 3 && pkt[4] === 0x1D && pkt.length === 63)) {
+    failures.push("checksum/layout");
+  }
+  const v2 = buildV2Read(0x10, 5);
+  let v2sum = 0;
+  for (let i = 0; i < 64; i += 2) if (i !== 2) v2sum += v2[i] | (v2[i + 1] << 8);
+  if (!(v2[0] === 0x21 && v2[4] === 4 && v2[5] === 0 && v2[6] === 0x10 && v2[7] === 5 && (v2[2] | (v2[3] << 8)) === (v2sum & 0xFFFF)
+    && v2.subarray(8).every((b) => b === 0))) failures.push("newer protocol read layout");
+  for (const [c, i] of [[0x0D, 0], [0x10, 8], [0x11, 0], [0x00, 1]]) {
+    let refused = false;
+    try { buildV2Read(c, i); } catch { refused = true; }
+    if (!refused) failures.push("should refuse newer protocol 0x" + hex(c));
+  }
+  let threw = false;
+  try { buildPacket(0x04, [0x72, 0x96]); } catch { threw = true; }
+  if (!threw) failures.push("buildPacket did not refuse save");
+  return failures;
+}
+
+const failures = selfTest();
+window.__selfTest = failures;
+if (failures.length) {
+  $("selftest").textContent = "Self-test FAILED: " + failures.join("; ") + ". Connecting is disabled.";
+  $("selftest").className = "bad";
+  $("connect").disabled = true;
+} else {
+  $("selftest").textContent = "Self-test passed: only read requests can be sent.";
+  if (!("hid" in navigator)) {
+    $("connect").disabled = true;
+    setStatus("This browser has no WebHID. Open the page in Chrome or Edge, served from http://localhost.", "bad");
+  }
+}
+$("connect").addEventListener("click", connectAndRead);
+$("copy").addEventListener("click", copyReport);
+</script>
+</body>
+</html>

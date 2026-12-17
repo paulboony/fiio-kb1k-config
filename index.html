@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KB1K Configurator</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1f23; --muted: #646a73;
+    --line: #dcd9d1; --accent: #0b6e5f; --accent-ink: #ffffff;
+    --ok: #1a7f4b; --bad: #b3261e; --bad-bg: #b3261e; --warn: #8a5a00; --code-bg: #efede7; --changed: #fff4d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --panel: #1e2125; --ink: #e8e6e1; --muted: #9aa0a8;
+      --line: #33373d; --accent: #4fc3ae; --accent-ink: #0c1f1b;
+      --ok: #6fd39a; --bad: #ff8a80; --bad-bg: #c62828; --warn: #f2c14e; --code-bg: #262a2f; --changed: #3a3320;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  p.lead { margin: 0 0 20px; color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  button.secondary { background: transparent; color: var(--accent); }
+  button.danger { border-color: var(--bad-bg); background: var(--bad-bg); color: #fff; }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  #status { margin-top: 12px; font-weight: 600; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .muted { color: var(--muted); }
+  .banner { background: var(--changed); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 16px; font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  tr.changed td { background: var(--changed); }
+  td.name { white-space: nowrap; font-weight: 600; width: 1%; }
+  td.action { width: 1%; }
+  select, input[type="file"] { font: inherit; }
+  select { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); max-width: 100%; }
+  .detail { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .detail label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+  .pair { display: grid; grid-template-columns: 44px 1fr; gap: 8px 10px; align-items: center; }
+  .pair > .tag { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .pair > .note { grid-column: 2; font-size: 13px; color: var(--muted); margin-top: -4px; }
+  .mods { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+  .mods label { font-size: 13px; padding: 0 3px; }
+  .intro { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0 0 20px; padding: 0; list-style: none; }
+  .intro li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--muted); font-size: 14px; }
+  .intro strong { display: block; color: var(--ink); margin-bottom: 2px; }
+  .fineprint { margin: -8px 0 20px; font-size: 13px; color: var(--muted); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px; margin: 0; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  ul.plain, ol.plain { margin: 0; padding-left: 18px; color: var(--muted); }
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>KB1K Configurator</h1>
+  <p class="lead">Remap the three keys and the knob of a FiiO KB1 / KB1K keypad, right in your browser. An unofficial alternative to the SayoDevice web app.</p>
+  <ul class="intro">
+    <li><strong>Tap and long press, mixed</strong>Tap for play/pause, hold for a layer or a shortcut such as Mission Control. The official app can only pair key with key or media with media; this page installs the small keypad script that makes the mix possible.</li>
+    <li><strong>Made for this keypad</strong>Controls are named as you see them (left, middle and right key, knob press and turn), with one row per control and a tab per layer.</li>
+    <li><strong>Careful with your keypad</strong>Every write is read back to confirm it. Nothing is permanent until you choose Save, backups are one click, and scripts you made yourself are never overwritten.</li>
+    <li><strong>Private and self-contained</strong>One HTML file with no dependencies, no account and no network requests. Talks to the keypad over WebHID.</li>
+  </ul>
+  <p class="fineprint">Needs Chrome or Edge on a desktop computer. On macOS, allow the browser in System Settings → Privacy &amp; Security → Input Monitoring; on Linux, the browser needs access to the keypad's hidraw device (a udev rule). In the device picker, choose <strong>FiiO KB1</strong>. Want to look around first? <a href="?demo=fw143">Try the demo</a> with a simulated keypad. Not affiliated with FiiO or SayoDevice.</p>
+  <div id="demo" class="banner" hidden>Demo mode: this is a simulated keypad. No real device is being changed.</div>
+
+  <section>
+    <div class="row">
+      <button id="connect">Connect</button>
+      <button id="backup" class="secondary" disabled>Download backup</button>
+      <button id="restoreBtn" class="secondary" disabled>Load backup</button>
+      <input type="file" id="restore" accept="application/json,.json" aria-hidden="true" tabindex="-1">
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="selftest" class="muted" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <h2>Key assignments</h2>
+    <div class="tabs" id="tabs" role="group" aria-label="Layer"></div>
+    <p class="warn" id="legacy" hidden>This firmware does not offer the per-layer key map to this tool, so only one set of assignments is shown (most likely layer 0). Use the official web app to edit the other layers.</p>
+    <div class="scroll" id="grid"><span class="muted">Connect the keypad to load its settings.</span></div>
+    <div class="row" style="margin-top:14px">
+      <button id="write" disabled>Write to keypad</button>
+      <button id="discard" class="secondary" disabled>Discard changes</button>
+      <button id="save" class="danger" disabled>Save permanently</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:13px"><strong>Write</strong> = try it now; unplugging the keypad undoes it. <strong>Save</strong> = keep it after unplugging.</p>
+    <p class="muted" id="hint" style="margin:10px 0 0"></p>
+  </section>
+
+  <section>
+    <h2>Tap / long press script</h2>
+    <p class="muted" style="margin:0 0 10px">The firmware has no built-in action for <strong>Tap: media or shortcut · Hold: layer</strong> or <strong>Tap: media · Hold: shortcut</strong>, so they run as a small script stored on the keypad. Choose either for a key and <strong>Write to keypad</strong> installs the script for you.</p>
+    <p id="scriptInfo" class="muted" style="margin:0">Connect the keypad to see where the script goes.</p>
+  </section>
+
+  <section>
+    <h2>Key tester</h2>
+    <p class="muted" style="margin:0 0 10px">Shows the keys this page receives, newest first. Click here, then press keypad keys. Media actions and keys that macOS handles itself (such as Mission Control) never reach a web page, so they will not appear.</p>
+    <pre id="keytest">(nothing yet)</pre>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <ul class="plain">
+      <li><strong>Write to keypad</strong> sends your changes and reads them back to confirm. Try the keys at this point.</li>
+      <li><strong>Save permanently</strong> stores the settings in the keypad's memory. Before that, unplugging the keypad should bring back the previous settings.</li>
+      <li>Download a backup before your first change. Loading it later stages the old settings so you can write them back.</li>
+      <li>If you switch to another layer, give that layer a key that switches back, or you will need to replug the keypad to leave it.</li>
+      <li>This page only sends key-map reads and writes, the save command, and the script install described above. Scripts already on the keypad are never overwritten. It makes no network requests.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Packet log</h2>
+    <pre id="log">(empty)</pre>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// ---- Protocol (from Sayobot/Sayo_CLI o2_protocol.cpp, MIT) -----------------
+const VENDOR_ID = 0x8089;
+const USAGE_PAGE = 0xFF00;
+const REPORT_ID = 0x02;
+const DATA_BYTES = 63;
+const MAX_INDEX = 64;
+const TIMEOUT_MS = 1000;
+// Key tables. An entry's payload is a header followed by one block per layer; a block holds the mode and
+// four values. "address" is how many leading payload bytes are the read/write flag and key number.
+const TABLE = {
+  // Newer protocol, command 0x10, as read from a KB1K on firmware 1.4.3: all five layers.
+  KEYS_V2: { name: "keys-v2", v2: true, address: 0, header: 16, layerBytes: 8, valueOffset: 4,
+    geometry: { type: 1, siteX: 4, shapeX: 8, shapeR: 12 } },
+  KEYMAP: { name: "keymap", cmd: 0x16, address: 2, header: 16, layerBytes: 6, valueOffset: 2,
+    geometry: { type: 3, siteX: 4, shapeX: 10, shapeR: 14 } },
+  // Older single-layer table, with no position data.
+  BUTTONS: { name: "buttons", cmd: 0x06, address: 2, header: 2, layerBytes: 6, valueOffset: 2, geometry: null },
+};
+// Newer protocol on report 0x21 (packet layout from community notes on the SayoDevice O3C, confirmed against
+// replies from a KB1K): echo, 16-bit checksum, then [length low, status, command, index, data...].
+// A command with no data is a read. The keypad also sends unsolicited status reports (command 0xFF).
+const V2_REPORT_ID = 0x21;
+const V2_ECHO = 3;
+const V2 = { INFO: 0x00, KEY: 0x10 };
+const V2_KEY_BYTES = 56;
+const CMD = { SCRIPT_DATA: 0xF0, SCRIPT_NAME: 0xF1, CHECK: 0x00, SAVE: 0x04, BUTTONS: 0x06, KEYMAP: 0x16 };
+const SAVE_PAYLOAD = [0x72, 0x96];
+
+// Modes 4 and 5 and their byte layouts come from the official web app's mode table:
+//   4 = [tap modifiers, tap key, hold modifiers, hold key]   5 = [tap media, hold media]
+const MODE = { NONE: 0, KEYBOARD: 1, MEDIA: 3, TAP_HOLD_KEY: 4, TAP_HOLD_MEDIA: 5, HOLD_LAYER: 128, SWITCH_LAYER: 129 };
+
+const MEDIA = ["No action", "Brightness up", "Brightness down", "Camera on/off", "Start screen recording",
+  "Open game bar", "Screenshot", "Start live stream", "Mute", "Bass boost", "Volume up", "Volume down",
+  "Play/pause", "Stop", "Previous track", "Next track", "Bass up", "Bass down", "Treble up", "Treble down",
+  "Media select", "Mail", "Calculator", "My Computer", "Web search", "Web home", "Web back", "Web forward",
+  "Web stop", "Web refresh", "Web favourites"];
+
+const KEYS = (() => {
+  const k = new Map([[0, "(none)"]]);
+  for (let i = 0; i < 26; i++) k.set(4 + i, String.fromCharCode(65 + i));
+  "1234567890".split("").forEach((d, i) => k.set(30 + i, d));
+  Object.entries({ 40: "Enter", 41: "Esc", 42: "Backspace", 43: "Tab", 44: "Space", 45: "-", 46: "=", 47: "[",
+    48: "]", 49: "\\", 51: ";", 52: "'", 53: "`", 54: ",", 55: ".", 56: "/", 57: "Caps Lock", 70: "Print Screen",
+    71: "Scroll Lock", 72: "Pause", 73: "Insert", 74: "Home", 75: "Page Up", 76: "Delete", 77: "End",
+    78: "Page Down", 79: "Right arrow", 80: "Left arrow", 81: "Down arrow", 82: "Up arrow", 83: "Num Lock",
+    84: "Numpad /", 85: "Numpad *", 86: "Numpad -", 87: "Numpad +", 88: "Numpad Enter", 98: "Numpad 0",
+    99: "Numpad ." }).forEach(([c, n]) => k.set(Number(c), n));
+  for (let i = 0; i < 12; i++) k.set(58 + i, "F" + (i + 1));
+  for (let i = 0; i < 12; i++) k.set(104 + i, "F" + (i + 13));
+  for (let i = 0; i < 9; i++) k.set(89 + i, "Numpad " + (i + 1));
+  return k;
+})();
+const MODIFIERS = [[1, "Ctrl"], [2, "Shift"], [4, "Option"], [8, "Cmd"]];
+
+// ---- Keypad scripts --------------------------------------------------------
+// Instruction and register numbers are from the SayoDevice script manual and the official web app.
+const SCRIPT_MODE_BASE = 64;    // a key in mode 64 + n runs script slot n, with its 4 values passed as V0..V3
+const SCRIPT_SLOTS = 64;        // modes 64..127, one per slot
+const RETURN_FLAG = 0x80;       // in V3: go back to the previous layer when the key is released
+const HOLD_KEY_FLAG = 0x40;     // in V3: a hold sends the shortcut in V0/V1 instead of changing layer
+const REG = { V0: 0, V1: 1, V2: 2, V3: 3, R0: 4, R1: 5, R2: 6, KEY_IO: 10, SYS_KEY_LAY: 22 };
+const OP = { SLEEP: 6, PRESS_MU: 19, PRESS_SK_VAL: 20, PRESS_GK_VAL: 21, PRESS_MU_VAL: 23, RELEASE_MU: 27,
+  RELEASE_SK_VAL: 28, RELEASE_GK_VAL: 29, RELEASE_MU_VAL: 31, JZ: 80, JNZ: 81, DJNZ: 82, AND8: 87, MOV: 110,
+  MOV8: 111, WAIT_IF_PRESS: 250, EXIT: 255 };
+
+// A program is a list of lines: "label" marks a position; [opcode, ...operands] is an instruction.
+// An operand { to: "label" } becomes that label's offset as two bytes, high byte first.
+function assemble(program) {
+  const labels = {};
+  let offset = 0;
+  for (const line of program) {
+    if (typeof line === "string") { labels[line] = offset; continue; }
+    offset += 1 + line.slice(1).reduce((n, o) => n + (typeof o === "object" ? 2 : 1), 0);
+  }
+  const steps = [];
+  for (const line of program) {
+    if (typeof line === "string") continue;
+    const values = [];
+    for (const o of line.slice(1)) {
+      if (typeof o !== "object") { values.push(o); continue; }
+      if (!(o.to in labels)) throw new Error("Unknown label: " + o.to);
+      values.push(labels[o.to] >> 8, labels[o.to] & 0xFF);
+    }
+    steps.push({ mode: line[0], values });
+  }
+  return { steps, bytes: steps.flatMap((st) => [st.mode, ...st.values]) };
+}
+
+// Hold threshold: 18 polls of 10 ms, deliberately quicker than the firmware's own 300 ms tap/hold threshold.
+// Polling every 1 ms made the hold noticeably late on a real keypad, because each pass of the loop costs
+// more than its sleep.
+const HOLD_POLL_MS = 10;
+const HOLD_POLLS = 18;
+// Tap = media action (V2) or shortcut (V0 modifiers + V1 key); hold = layer in V3, optionally only while held.
+// With HOLD_KEY_FLAG in V3: tap = media action (V2), hold = shortcut (V0 modifiers + V1 key).
+const TAP_HOLD_LAYER_SCRIPT = [
+  [OP.MOV8, REG.R0, HOLD_POLLS],
+  "wait",
+  [OP.SLEEP, HOLD_POLL_MS],
+  [OP.JNZ, REG.KEY_IO, { to: "tap" }],          // released early: it was a tap
+  [OP.DJNZ, REG.R0, { to: "wait" }],
+  [OP.MOV, REG.R1, REG.V3],
+  [OP.AND8, REG.R1, HOLD_KEY_FLAG],
+  [OP.JNZ, REG.R1, { to: "keytap" }],           // hold sends the shortcut
+  [OP.MOV, REG.R1, REG.V3],
+  [OP.AND8, REG.R1, RETURN_FLAG],               // R1 = return-on-release flag
+  [OP.AND8, REG.V3, RETURN_FLAG - 1],           // V3 = target layer
+  [OP.MOV, REG.R2, REG.SYS_KEY_LAY],            // remember the layer we came from
+  [OP.MOV, REG.SYS_KEY_LAY, REG.V3],
+  [OP.JZ, REG.R1, { to: "done" }],
+  [OP.WAIT_IF_PRESS],
+  [OP.MOV, REG.SYS_KEY_LAY, REG.R2],
+  "done",
+  [OP.EXIT],
+  "tap",
+  [OP.JZ, REG.V2, { to: "keytap" }],
+  [OP.PRESS_MU_VAL, REG.V2],
+  [OP.SLEEP, 35],
+  [OP.RELEASE_MU_VAL, REG.V2],
+  [OP.EXIT],
+  "keytap",
+  [OP.PRESS_SK_VAL, REG.V0],
+  [OP.SLEEP, 16],
+  [OP.PRESS_GK_VAL, REG.V1],
+  [OP.SLEEP, 35],
+  [OP.RELEASE_GK_VAL, REG.V1],
+  [OP.SLEEP, 16],
+  [OP.RELEASE_SK_VAL, REG.V0],
+  [OP.EXIT],
+];
+// Stored the way the official app stores an imported script: the code, three unreachable padding instructions, a zero.
+const SCRIPT_IMAGE = assemble(TAP_HOLD_LAYER_SCRIPT.concat([[OP.SLEEP, 0], [OP.SLEEP, 0], [OP.EXIT]])).bytes.concat(0);
+// Script storage, as observed on a KB1K with firmware 1.4.3: 0xF1 reads [0, slot] -> [selected, slot, name];
+// writing [1, slot, name] names the slot and selects it. 0xF0 then reads [addrHigh, addrLow] or writes
+// [addrHigh, addrLow, data...] within the selected slot.
+const SCRIPT_NAME_BYTES = 56;
+const SCRIPT_READ_BYTES = 60;   // bytes returned per script read
+const SCRIPT_WRITE_BYTES = 54;  // data bytes per script write, as in the original tool
+const SCRIPT_TITLE_PREFIX = "KB1K TapHoldLayer ";
+const SCRIPT_TITLE = SCRIPT_TITLE_PREFIX + "4";   // the number is the script version: change it whenever the script changes
+const scriptTitleBytes = () => Array.from({ length: SCRIPT_NAME_BYTES }, (_, i) => SCRIPT_TITLE.charCodeAt(i) || 0);
+const isOurScriptName = (name) => Array.from(SCRIPT_TITLE_PREFIX).every((c, i) => name[i] === c.charCodeAt(0));
+// What our slot must read back as: the script, then zeros (which also clears an older, longer version).
+const SCRIPT_SLOT_BYTES = SCRIPT_IMAGE.concat(new Array(2 * SCRIPT_READ_BYTES - SCRIPT_IMAGE.length).fill(0));
+
+// ---- Helpers ---------------------------------------------------------------
+const hex = (n, w = 2) => n.toString(16).toUpperCase().padStart(w, "0");
+const hexBytes = (bytes) => Array.from(bytes, (b) => hex(b)).join(" ");
+const parseHex = (s) => s.trim().split(/\s+/).map((h) => parseInt(h, 16));
+const u16 = (p, i) => p[i] | (p[i + 1] << 8);
+const $ = (id) => document.getElementById(id);
+const sameLayer = (a, b) => a.mode === b.mode && a.values.every((v, i) => v === b.values[i]);
+const cloneLayers = (layers) => layers.map((l) => ({ mode: l.mode, values: l.values.slice() }));
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  node.append(...children);
+  return node;
+}
+
+// ---- Model -----------------------------------------------------------------
+// entry: { table, number, raw (payload as last read), device (layers on the keypad), staged (layers in the UI) }
+// script: null when the keypad has no usable script storage, else
+//   { slot, installed, outdated (slot holds an older version of our script), names (one 56-byte name per slot),
+//     selected (slot selected on the keypad), writing }
+const state = { entries: [], layer: 0, firmware: null, model: null, unsaved: false, saveArmed: false, script: null, busy: false, cannotConnect: false };
+const scriptMode = () => (state.script ? SCRIPT_MODE_BASE + state.script.slot : null);
+const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const isLegacy = () => state.entries.length > 0 && state.entries[0].table === TABLE.BUTTONS;
+// Control names for the KB1K (model 88) when the firmware gives no position data.
+const KB1K_NAMES = { 0: "Right key", 1: "Middle key", 2: "Left key", 3: "Knob: press",
+  4: "Knob: turn counter-clockwise", 5: "Knob: turn clockwise" };
+const KB1K_ORDER = [2, 1, 0, 3, 5, 4];
+let device = null;
+let pending = null;
+let pendingV2 = null;
+
+function parseEntry(payload, table, number) {
+  const layers = [];
+  for (let off = table.header; off + table.layerBytes <= payload.length; off += table.layerBytes) {
+    layers.push({ mode: payload[off], values: payload.slice(off + table.valueOffset, off + table.valueOffset + 4) });
+  }
+  return { table, number, raw: payload.slice(), device: layers, staged: cloneLayers(layers) };
+}
+// A write is the payload we read, with only the layer mode/value bytes replaced (and the write flag set, if any).
+function writePayload(entry) {
+  const t = entry.table, p = entry.raw.slice();
+  if (t.address) p[0] = 1;
+  entry.staged.forEach((layer, i) => {
+    const off = t.header + i * t.layerBytes;
+    p[off] = layer.mode;
+    layer.values.forEach((v, j) => { p[off + t.valueOffset + j] = v; });
+  });
+  return p;
+}
+const isDirty = (entry) => entry.staged.some((l, i) => !sameLayer(l, entry.device[i]));
+const dirtyEntries = () => state.entries.filter(isDirty);
+
+function entryLabel(entry) {
+  const g = entry.table.geometry;
+  if (!g) {
+    const known = state.model === 88 && state.entries.length === 6;
+    return (known && KB1K_NAMES[entry.number]) || "Control " + entry.number;
+  }
+  const isKnobPress = (e) => u16(e.raw, g.shapeR) * 2 === u16(e.raw, g.shapeX);
+  if (entry.raw[g.type] === 1) return "Knob: turn clockwise";
+  if (entry.raw[g.type] === 2) return "Knob: turn counter-clockwise";
+  if (isKnobPress(entry)) return "Knob: press";
+  const keys = state.entries.filter((e) => e.raw[g.type] === 0 && !isKnobPress(e))
+    .sort((a, b) => u16(a.raw, g.siteX) - u16(b.raw, g.siteX));
+  const pos = keys.indexOf(entry);
+  if (keys.length === 3) return ["Left key", "Middle key", "Right key"][pos];
+  return "Key " + (pos + 1);
+}
+function displayOrder() {
+  if (isLegacy()) {
+    const pos = (e) => { const i = KB1K_ORDER.indexOf(e.number); return i < 0 ? 100 + e.number : i; };
+    return state.entries.slice().sort((a, b) => pos(a) - pos(b));
+  }
+  const g = state.entries[0].table.geometry;
+  const rank = (e) => (entryLabel(e).startsWith("Knob") ? 100000 + e.raw[g.type] : u16(e.raw, g.siteX));
+  return state.entries.slice().sort((a, b) => rank(a) - rank(b));
+}
+
+// ---- Packet allowlist ------------------------------------------------------
+function isAllowed(cmd, payload) {
+  const p = Array.from(payload);
+  if (cmd === CMD.CHECK) return p.length === 0;
+  if (cmd === CMD.SAVE) return state.saveArmed && p.length === 2 && p[0] === SAVE_PAYLOAD[0] && p[1] === SAVE_PAYLOAD[1];
+  if (cmd === CMD.SCRIPT_NAME || cmd === CMD.SCRIPT_DATA) return isAllowedScript(cmd, p);
+  const table = cmd === CMD.KEYMAP ? TABLE.KEYMAP : cmd === CMD.BUTTONS ? TABLE.BUTTONS : null;
+  if (!table) return false;
+  if (p[0] === 0) return p.length === 2 && Number.isInteger(p[1]) && p[1] >= 0 && p[1] < MAX_INDEX;
+  return p[0] === 1 && isAllowedEntryWrite(table, p[1], p);
+}
+// Writes must target an entry we have read, with the same length and every non-editable byte unchanged.
+function isAllowedEntryWrite(table, number, p) {
+  const entry = state.entries.find((e) => e.table === table && e.number === number);
+  if (!entry || p.length !== entry.raw.length) return false;
+  for (let i = table.address; i < p.length; i++) {
+    const inLayer = i >= table.header ? (i - table.header) % table.layerBytes : -1;
+    const editable = inLayer === 0 || inLayer >= table.valueOffset;
+    if (!editable && p[i] !== entry.raw[i]) return false;
+    if (!Number.isInteger(p[i]) || p[i] < 0 || p[i] > 255) return false;
+  }
+  return true;
+}
+// Newer protocol: device-info and key reads, and key writes under the same rule as above.
+function isAllowedV2(cmd, index, data) {
+  if (data.length === 0) {
+    return (cmd === V2.INFO && index === 0) || (cmd === V2.KEY && Number.isInteger(index) && index >= 0 && index < MAX_INDEX);
+  }
+  return cmd === V2.KEY && isAllowedEntryWrite(TABLE.KEYS_V2, index, Array.from(data));
+}
+function wordSum(packet) {
+  let sum = 0;
+  for (let i = 0; i + 1 < packet.length; i += 2) sum += packet[i] | (packet[i + 1] << 8);
+  return sum & 0xFFFF;
+}
+function buildV2Packet(cmd, index, data) {
+  if (!isAllowedV2(cmd, index, data)) throw new Error("Refused: packet is not on the allowlist (newer protocol, cmd 0x" + hex(cmd) + ")");
+  const packet = new Uint8Array(64);
+  packet.set([V2_REPORT_ID, V2_ECHO, 0, 0, 4 + data.length, 0, cmd, index]);
+  packet.set(data, 8);
+  const sum = wordSum(packet);
+  packet[2] = sum & 0xFF;
+  packet[3] = sum >> 8;
+  return packet;
+}
+// Script packets: slot-name reads; selecting a slot under its current name or, for our own slot, our title;
+// reads of the start of the selected slot; and, only during an install, writes of exact slices of our script.
+function isAllowedScript(cmd, p) {
+  if (!p.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) return false;
+  if (cmd === CMD.SCRIPT_NAME) {
+    if (!(p[1] < SCRIPT_SLOTS)) return false;
+    if (p[0] === 0) return p.length === 2;
+    if (p[0] !== 1 || p.length !== 2 + SCRIPT_NAME_BYTES || !state.script) return false;
+    const name = p.slice(2);
+    return sameBytes(name, state.script.names[p[1]]) || (p[1] === state.script.slot && sameBytes(name, scriptTitleBytes()));
+  }
+  const addr = p[0] * 256 + p[1];
+  if (p.length === 2) return addr < 2 * SCRIPT_READ_BYTES;
+  const data = p.slice(2);
+  return Boolean(state.script && state.script.writing) && data.length <= SCRIPT_WRITE_BYTES
+    && sameBytes(data, SCRIPT_SLOT_BYTES.slice(addr, addr + data.length));
+}
+function buildPacket(cmd, payload) {
+  if (!isAllowed(cmd, payload)) throw new Error("Refused: packet is not on the allowlist (cmd 0x" + hex(cmd) + ")");
+  const out = new Uint8Array(DATA_BYTES);
+  out[0] = cmd;
+  out[1] = payload.length;
+  out.set(payload, 2);
+  let sum = REPORT_ID + cmd + payload.length;
+  for (const b of payload) sum += b;
+  out[2 + payload.length] = sum & 0xFF;
+  return out;
+}
+
+// ---- Transport -------------------------------------------------------------
+function log(dir, bytes, note) {
+  const line = (dir === "tx" ? "→ " : "← ") + hexBytes(bytes) + (note ? "   " + note : "");
+  const box = $("log");
+  box.textContent = box.textContent === "(empty)" ? line : box.textContent + "\n" + line;
+  box.scrollTop = box.scrollHeight;
+}
+function onInputReport(event) {
+  const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
+  if (event.reportId === V2_REPORT_ID) {
+    // Take only the answer to our own command; the keypad's status broadcasts are ignored.
+    const p = pendingV2;
+    if (p && data[0] === V2_ECHO && data[5] === p.cmd && data[6] === p.index) { pendingV2 = null; p.resolve(data); }
+    return;
+  }
+  if (event.reportId !== REPORT_ID || !pending) return;
+  const resolve = pending;
+  pending = null;
+  resolve(data);
+}
+async function request(cmd, payload) {
+  if (!device) throw new Error("The keypad is not connected.");
+  const packet = buildPacket(cmd, payload);
+  const reply = new Promise((resolve) => { pending = resolve; });
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS));
+  log("tx", packet.subarray(0, 3 + payload.length));
+  await device.sendReport(REPORT_ID, packet);
+  const data = await Promise.race([reply, timeout]);
+  pending = null;
+  if (!data) { log("rx", [], "timeout"); return null; }
+  const len = Math.min(data[1], data.length - 2);
+  log("rx", data.subarray(0, 2 + len + 1));
+  return { status: data[0], payload: Array.from(data.subarray(2, 2 + len)) };
+}
+
+// Sends one newer-protocol command and returns { status, payload } (status 0 = OK), or null on timeout.
+async function requestV2(cmd, index, data = []) {
+  if (!device) throw new Error("The keypad is not connected.");
+  const packet = buildV2Packet(cmd, index, data);
+  const reply = new Promise((resolve) => { pendingV2 = { cmd, index, resolve }; });
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS));
+  log("tx", packet.subarray(0, 8 + data.length), "report 33");
+  await device.sendReport(V2_REPORT_ID, packet.subarray(1));
+  const got = await Promise.race([reply, timeout]);
+  pendingV2 = null;
+  if (!got) { log("rx", [], "report 33: timeout"); return null; }
+  const full = new Uint8Array(64);
+  full.set([V2_REPORT_ID, ...got.subarray(0, 63)]);
+  const expected = full[2] | (full[3] << 8);
+  full[2] = 0; full[3] = 0;
+  const end = Math.max(7, 3 + got[3]);
+  log("rx", got.subarray(0, end), "report 33");
+  if (wordSum(full) !== expected) { log("rx", [], "report 33: bad checksum, reply ignored"); return null; }
+  return { status: got[4], payload: Array.from(got.subarray(7, end)) };
+}
+
+// Simulated keypad for ?demo=fw143 or ?demo=fw1226, seeded with the values read from a real KB1K.
+class FakeDevice {
+  constructor(fw143) {
+    this.fw143 = fw143;   // true: firmware 1.4.3 (newer protocol, scripts); false: firmware 1.2.26
+    const rows = [[0, 0, 5050, 1800, 100, 15], [1, 0, 3150, 1800, 100, 12], [2, 0, 1250, 1800, 100, 14],
+      [3, 0, 8000, 1000, 500, 8], [4, 2, 8750, 1500, 1500, 11], [5, 1, 7250, 1500, 1500, 10]];
+    this.entries = rows.map(([n, type, x, shape, r, media]) => {
+      const p = new Array(TABLE.KEYMAP.header + 5 * TABLE.KEYMAP.layerBytes).fill(0);
+      const put16 = (i, v) => { p[i] = v & 0xFF; p[i + 1] = v >> 8; };
+      p[1] = n; p[2] = 1; p[3] = type; put16(4, x); put16(6, 1900); put16(10, shape);
+      put16(12, type ? 3000 : shape); put16(14, r);
+      p[16] = 3; p[18] = media; p[22] = 3;
+      return p;
+    });
+    this.buttons = this.entries.map((p) => [0, p[1], ...p.slice(16, 22)]);
+    // Firmware 1.4.3 also answers on the newer protocol, with five layers per key.
+    this.collections = fw143 ? [{ outputReports: [{ reportId: V2_REPORT_ID }] }] : [];
+    this.keys2 = rows.map(([, type, x, shape, r, media]) => {
+      const p = new Array(V2_KEY_BYTES).fill(0);
+      const put16 = (i, v) => { p[i] = v & 0xFF; p[i + 1] = v >> 8; };
+      p[0] = 1; p[1] = type; put16(4, x); put16(6, 1900); put16(8, shape); put16(10, type ? 3000 : shape); put16(12, r);
+      p[16] = 3; p[20] = media; p[24] = 3;
+      return p;
+    });
+    // Script slots as read from the real keypad: two named slots, slot 0 selected and holding a short script.
+    this.scripts = Array.from({ length: SCRIPT_SLOTS }, () => ({ name: new Array(SCRIPT_NAME_BYTES).fill(0), data: new Array(2048).fill(0) }));
+    const named = (slot, text) => { Array.from(text).forEach((c, i) => { this.scripts[slot].name[i] = c.charCodeAt(0); }); };
+    named(0, "TapPlayHoldL1"); named(1, "TapPlayHoldFn1");
+    parseHex("6F 04 FA 06 01 51 0A 00 11 52 04 00 03 6F 16 01 FF 13 0C 06 23 1B 0C FF 06 00 06 00 FF").forEach((b, i) => { this.scripts[0].data[i] = b; });
+    this.selectedScript = 0;
+    this.opened = true; this.productName = "FiiO KB1 (demo)"; this.listeners = []; this.saves = 0;
+  }
+  addEventListener(_, fn) { this.listeners.push(fn); }
+  removeEventListener(_, fn) { this.listeners = this.listeners.filter((f) => f !== fn); }
+  async open() {}
+  sendV2(data) {
+    const packet = Uint8Array.from([V2_REPORT_ID, ...data]);
+    const expected = packet[2] | (packet[3] << 8);
+    packet[2] = 0; packet[3] = 0;
+    if (wordSum(packet) !== expected) return;
+    const cmd = packet[6], index = packet[7], body = Array.from(packet.subarray(8, 4 + packet[4]));
+    let out = null;   // stays null for anything the keypad would reject
+    if (cmd === V2.INFO) out = [0x58, 0x00, 0x03, 0x09];
+    else if (cmd === V2.KEY && this.keys2[index]) {
+      if (body.length === V2_KEY_BYTES) this.keys2[index] = body;
+      out = this.keys2[index];
+    }
+    const report = (echo, status, c, i, payload) => {
+      const r = new Uint8Array(64);
+      r.set([V2_REPORT_ID, echo, 0, 0, 4 + payload.length, status, c, i]);
+      r.set(payload, 8);
+      const sum = wordSum(r);
+      r[2] = sum & 0xFF; r[3] = sum >> 8;
+      return r.slice(1);
+    };
+    const reports = [report(0, 0, 0xFF, 0, [0xC0, 0x4E, 0, 0, 0, 4, 0x11]), report(V2_ECHO, out ? 0 : 0x40, cmd, index, out || [])];
+    setTimeout(() => reports.forEach((buf) => this.listeners.forEach((fn) =>
+      fn({ reportId: V2_REPORT_ID, data: new DataView(buf.buffer) }))), 5);
+  }
+  async sendReport(id, data) {
+    if (id === V2_REPORT_ID) { this.sendV2(data); return; }
+    const cmd = data[0], len = data[1], p = Array.from(data.subarray(2, 2 + len));
+    let sum = REPORT_ID + cmd + len; for (const b of p) sum += b;
+    let out = [0xFF, 0];
+    if ((sum & 0xFF) === data[2 + len]) {
+      if (cmd === CMD.CHECK) out = this.fw143 ? [0, 4, 0x09, 0x03, 0x00, 0x58] : [0, 4, 0x08, 0x9A, 0x00, 0x58];
+      else if (cmd === CMD.SAVE) { this.saves++; out = [0, 0]; }
+      else if (cmd === CMD.BUTTONS && this.buttons[p[1]]) {
+        if (p[0] === 1) { const stored = p.slice(); stored[0] = 0; this.buttons[p[1]] = stored; }
+        out = [0, this.buttons[p[1]].length, ...this.buttons[p[1]]];
+      }
+      else if (cmd === CMD.SCRIPT_NAME && this.scripts[p[1]]) {
+        if (p[0] === 1) { this.scripts[p[1]].name = p.slice(2, 2 + SCRIPT_NAME_BYTES); this.selectedScript = p[1]; }
+        out = [0, 2 + SCRIPT_NAME_BYTES, this.selectedScript === p[1] ? 1 : 0, p[1], ...this.scripts[p[1]].name];
+      }
+      else if (cmd === CMD.SCRIPT_DATA && len >= 2) {
+        const data = this.scripts[this.selectedScript].data, addr = p[0] * 256 + p[1];
+        if (len === 2) out = [0, SCRIPT_READ_BYTES, ...data.slice(addr, addr + SCRIPT_READ_BYTES)];
+        else { p.slice(2).forEach((b, i) => { data[addr + i] = b; }); out = [0, 0]; }
+      }
+      else if (cmd === CMD.KEYMAP && !this.fw143 && this.entries[p[1]]) {
+        if (p[0] === 1) { const stored = p.slice(); stored[0] = 0; this.entries[p[1]] = stored; }
+        out = [0, this.entries[p[1]].length, ...this.entries[p[1]]];
+      }
+    }
+    const buf = new Uint8Array(DATA_BYTES); buf.set(out);
+    setTimeout(() => this.listeners.forEach((fn) => fn({ reportId: REPORT_ID, data: new DataView(buf.buffer) })), 5);
+  }
+}
+
+// ---- Rendering -------------------------------------------------------------
+function setStatus(text, cls) { $("status").textContent = text; $("status").className = cls || ""; }
+
+function kindOf(layer) {
+  if (layer.mode === MODE.NONE && layer.values.every((v) => v === 0)) return "none";
+  if (layer.mode === MODE.KEYBOARD) return "keyboard";
+  if (layer.mode === MODE.MEDIA) return "media";
+  if (layer.mode === MODE.TAP_HOLD_KEY) return "tapkey";
+  if (layer.mode === MODE.TAP_HOLD_MEDIA) return "tapmedia";
+  if (layer.mode === scriptMode()) return layer.values[3] & HOLD_KEY_FLAG ? "tapmediakey" : "taplayer";
+  if (layer.mode === MODE.HOLD_LAYER) return "hold";
+  if (layer.mode === MODE.SWITCH_LAYER) return "switch";
+  return "other";
+}
+const KIND_DEFAULTS = {
+  none: { mode: MODE.NONE, values: [0, 0, 0, 0] },
+  keyboard: { mode: MODE.KEYBOARD, values: [0, 0, 0, 0] },
+  media: { mode: MODE.MEDIA, values: [12, 0, 0, 0] },
+  tapkey: { mode: MODE.TAP_HOLD_KEY, values: [0, 0, 0, 0] },
+  tapmedia: { mode: MODE.TAP_HOLD_MEDIA, values: [12, 15, 0, 0] },
+  hold: { mode: MODE.HOLD_LAYER, values: [1, 0, 0, 0] },
+  switch: { mode: MODE.SWITCH_LAYER, values: [1, 0, 0, 0] },
+};
+const TAP_KINDS = ["tapkey", "tapmedia", "taplayer", "tapmediakey"];
+const SCRIPT_KINDS = ["taplayer", "tapmediakey"];
+// Tap = Play/pause, hold = layer 1 while held.
+const tapLayerDefault = () => ({ mode: scriptMode(), values: [0, 0, 12, 1 | RETURN_FLAG] });
+// Tap = Play/pause, hold = no shortcut yet (the user picks one).
+const tapMediaKeyDefault = () => ({ mode: scriptMode(), values: [0, 0, 12, HOLD_KEY_FLAG] });
+const kindDefault = (kind) => (kind === "taplayer" ? tapLayerDefault() : kind === "tapmediakey" ? tapMediaKeyDefault() : KIND_DEFAULTS[kind]);
+const KIND_LABELS = { none: "Nothing", keyboard: "Keyboard shortcut", media: "Media control",
+  tapkey: "Tap: shortcut · Hold: shortcut", tapmedia: "Tap: media · Hold: media",
+  taplayer: "Tap: media or shortcut · Hold: layer", tapmediakey: "Tap: media · Hold: shortcut",
+  hold: "Layer while held", switch: "Switch to layer", other: "Other (kept as is)" };
+// Order in the Action list: single actions, layers, then every tap / hold combination together.
+const KIND_ORDER = ["none", "keyboard", "media", "hold", "switch", "tapkey", "tapmedia", "tapmediakey", "taplayer"];
+
+function select(options, value, onChange) {
+  const s = el("select");
+  for (const [v, label] of options) s.append(el("option", { value: String(v), textContent: label }));
+  if (!options.some(([v]) => v === value)) s.append(el("option", { value: String(value), textContent: "0x" + hex(value) }));
+  s.value = String(value);
+  s.addEventListener("change", () => onChange(Number(s.value)));
+  return s;
+}
+function detailControls(layer, layerCount) {
+  const box = el("div", { className: "detail" });
+  const kind = kindOf(layer);
+  const set = (i, v) => { layer.values[i] = v; render(); };
+  const modifiers = (i) => MODIFIERS.map(([bit, name]) => {
+    const cb = el("input", { type: "checkbox", checked: Boolean(layer.values[i] & bit) });
+    cb.addEventListener("change", () => set(i, cb.checked ? layer.values[i] | bit : layer.values[i] & ~bit));
+    return el("label", null, cb, name);
+  });
+  const named = (node, name) => { node.setAttribute("aria-label", name); return node; };
+  const key = (i, name) => named(select(Array.from(KEYS), layer.values[i], (v) => set(i, v)), name);
+  const mediaOptions = (withNone) => MEDIA.map((n, code) => [code, n]).slice(withNone ? 0 : 1);
+  const media = (i, name, withNone = true) => named(select(mediaOptions(withNone), layer.values[i], (v) => set(i, v)), name);
+  const mods = (i, name) => named(el("span", { className: "mods", role: "group" }, ...modifiers(i)), name);
+  const shortcut = (modIndex, keyIndex, side) => [mods(modIndex, side + " modifiers"), key(keyIndex, side + " key")];
+  const line = (...children) => el("div", { className: "detail" }, ...children);
+  // Tap / long press actions: one labelled row for each side, plus an optional explanation.
+  const pair = (tap, hold, note) => el("div", { className: "pair" },
+    el("span", { className: "tag", textContent: "Tap" }), line(...tap),
+    el("span", { className: "tag", textContent: "Hold" }), line(...hold),
+    ...(note ? [el("span", { className: "note", textContent: note })] : []));
+  const layerSelect = (value, onChange) =>
+    named(select(Array.from({ length: Math.max(layerCount, 5) }, (_, i) => [i, "Layer " + i]), value, onChange), "Layer");
+  if (kind === "keyboard") {
+    box.append(mods(0, "Modifiers"), key(1, "Key"), key(2, "Second key"), key(3, "Third key"));
+  } else if (kind === "tapkey") {
+    return pair(shortcut(0, 1, "Tap"), shortcut(2, 3, "Hold"));
+  } else if (kind === "taplayer") {
+    const isMedia = layer.values[2] !== 0;
+    const tapType = named(el("select"), "Tap type");
+    tapType.append(el("option", { value: "media", textContent: "Media" }), el("option", { value: "key", textContent: "Shortcut" }));
+    tapType.value = isMedia ? "media" : "key";
+    tapType.addEventListener("change", () => {
+      layer.values.splice(0, 3, ...(tapType.value === "media" ? [0, 0, 12] : [0, 0, 0]));
+      render();
+    });
+    const target = layer.values[3] & (RETURN_FLAG - 1);
+    const returns = el("input", { type: "checkbox", checked: Boolean(layer.values[3] & RETURN_FLAG) });
+    returns.addEventListener("change", () => set(3, target | (returns.checked ? RETURN_FLAG : 0)));
+    const holdLayer = named(layerSelect(target, (v) => set(3, v | (layer.values[3] & RETURN_FLAG))), "Hold layer");
+    // No "No action" for the tap media: the script reads an empty tap media as "tap sends the shortcut".
+    return pair([tapType, ...(isMedia ? [media(2, "Tap media", false)] : shortcut(0, 1, "Tap"))],
+      [holdLayer, el("label", null, returns, "only while held")],
+      returns.checked ? "Back to the previous layer when you let go." : "Stays on that layer until another key switches back.");
+  } else if (kind === "tapmediakey") {
+    // No "No action" here: the script reads an empty tap as "tap sends the shortcut".
+    return pair([media(2, "Tap media", false)], shortcut(0, 1, "Hold"), "The shortcut is sent once, as soon as the hold is recognised.");
+  } else if (kind === "tapmedia") {
+    return pair([media(0, "Tap media")], [media(1, "Hold media")]);
+  } else if (kind === "media") {
+    box.append(media(0, "Media action"));
+  } else if (kind === "hold" || kind === "switch") {
+    box.append(layerSelect(layer.values[0], (v) => set(0, v)));
+  } else if (kind === "other") {
+    box.append(el("code", { textContent: "mode " + layer.mode + ": " + hexBytes(layer.values) }));
+  }
+  return box;
+}
+// Every change re-renders, so remember which control had focus and give it back afterwards.
+function render() {
+  const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.focus : undefined;
+  renderView();
+  const again = focusKey && document.querySelector('[data-focus="' + focusKey + '"]');
+  if (again) again.focus();
+}
+function renderView() {
+  const has = state.entries.length > 0;
+  const layerCount = has ? state.entries[0].staged.length : 0;
+  const tabs = $("tabs");
+  tabs.replaceChildren();
+  for (let i = 0; i < (isLegacy() ? 0 : layerCount); i++) {
+    const changed = state.entries.some((e) => !sameLayer(e.staged[i], e.device[i]));
+    const b = el("button", { textContent: "Layer " + i + (changed ? " •" : "") });
+    b.dataset.focus = "tab-" + i;
+    b.setAttribute("aria-pressed", String(i === state.layer));
+    if (changed) b.setAttribute("aria-label", "Layer " + i + ", changed");
+    b.addEventListener("click", () => { state.layer = i; render(); });
+    tabs.append(b);
+  }
+  if (has) {
+    const tbody = el("tbody");
+    for (const entry of displayOrder()) {
+      const layer = entry.staged[state.layer];
+      const kind = kindOf(layer);
+      // Tap / long press is not meant for knob rotation, so it is only offered there if already set.
+      const isTurn = entryLabel(entry).startsWith("Knob: turn");
+      const kinds = KIND_ORDER.filter((k) => state.script || !SCRIPT_KINDS.includes(k)).filter((k) => !isTurn || !TAP_KINDS.includes(k) || k === kind)
+        .concat(kind === "other" ? ["other"] : []);
+      const kindSelect = el("select");
+      for (const k of kinds) kindSelect.append(el("option", { value: k, textContent: KIND_LABELS[k] }));
+      kindSelect.value = kind;
+      kindSelect.addEventListener("change", () => {
+        const d = kindDefault(kindSelect.value);
+        if (!d) return;
+        entry.staged[state.layer] = { mode: d.mode, values: d.values.slice() };
+        render();
+      });
+      const row = el("tr", { className: sameLayer(layer, entry.device[state.layer]) ? "" : "changed" },
+        el("td", { className: "name", textContent: entryLabel(entry) }),
+        el("td", { className: "action" }, kindSelect),
+        el("td", null, detailControls(layer, layerCount)));
+      // Name each control after its row, and give it a stable key so focus survives re-rendering.
+      kindSelect.setAttribute("aria-label", "Action");
+      row.querySelectorAll("select, input, [role=group]").forEach((node, i) => {
+        node.dataset.focus = "c" + entry.number + "-" + i;
+        const name = node.getAttribute("aria-label");
+        if (name) node.setAttribute("aria-label", entryLabel(entry) + ", layer " + state.layer + ": " + name);
+      });
+      tbody.append(row);
+    }
+    $("grid").replaceChildren(el("table", null,
+      el("thead", null, el("tr", null, el("th", { textContent: "Control" }), el("th", { textContent: "Action" }), el("th", { textContent: "Details" }))),
+      tbody));
+  }
+  const dirty = dirtyEntries().length;
+  const broken = Boolean(state.script && state.script.partial);
+  $("write").disabled = !has || (dirty === 0 && !scriptNeeded());
+  $("discard").disabled = !has || dirty === 0;
+  $("save").disabled = !has || dirty > 0 || !state.unsaved || broken;
+  $("backup").disabled = !has;
+  $("restoreBtn").disabled = !has;
+  $("connect").textContent = has ? "Reconnect" : "Connect";
+  $("connect").disabled = state.cannotConnect;
+  // While the keypad is busy, nothing else may start: replies would cross.
+  if (state.busy) {
+    document.querySelectorAll("main button, #grid select, #grid input").forEach((n) => { n.disabled = true; });
+  }
+  $("legacy").hidden = !isLegacy();
+  $("scriptInfo").textContent = !has ? "Connect the keypad to see where the script goes." :
+    !state.script ? "This keypad has no free script slot this page can use, so the action is not offered." :
+    state.script.installed ? "The script is in slot " + state.script.slot + " on the keypad." :
+    state.script.partial ? "Installing the script failed partway. Unplug and replug the keypad before saving anything." :
+    state.script.outdated && scriptNeeded() ? "Slot " + state.script.slot + " holds an older version of the script. Write to keypad updates it." :
+    state.script.outdated ? "Slot " + state.script.slot + " holds an older version of the script. It is updated the next time a key that uses it is written." :
+    scriptNeeded() ? "The script will be installed in free slot " + state.script.slot + " when you write to the keypad." :
+    "Not installed yet. It will go in free slot " + state.script.slot + " the first time a key uses it.";
+  $("hint").textContent = !has ? "" :
+    broken ? "Saving is blocked: the script install did not finish. Unplug and replug the keypad, then reconnect." :
+    dirty ? dirty + " control(s) changed and not yet written to the keypad." :
+    scriptNeeded() ? "A newer tap / long press script is ready. Write to keypad updates it." :
+    state.unsaved ? "Written to the keypad but not saved. Test the keys, then save permanently." :
+    "The keypad matches what is shown.";
+}
+
+// ---- Actions ---------------------------------------------------------------
+// Sends a read and tries once more if it times out. Throws if the keypad stays silent.
+async function readWithRetry(send, what) {
+  const r = (await send()) || (await send());
+  if (!r) throw new Error("The keypad stopped answering while reading " + what + ". Replug it and connect again.");
+  return r;
+}
+// Returns the entry's payload, or null when the keypad says there is no such entry.
+async function readEntryPayload(table, n) {
+  const what = "control " + n;
+  if (table.v2) {
+    const r = await readWithRetry(() => requestV2(V2.KEY, n), what);
+    return r.status === 0 && r.payload.length === V2_KEY_BYTES ? r.payload : null;
+  }
+  const r = await readWithRetry(() => request(table.cmd, [0, n]), what);
+  return r.status === 0 && r.payload.length >= table.header + table.layerBytes && r.payload[1] === n ? r.payload : null;
+}
+async function readAll(table) {
+  const entries = [];
+  for (let n = 0; n < MAX_INDEX; n++) {
+    const payload = await readEntryPayload(table, n);
+    if (!payload) break;
+    entries.push(parseEntry(payload, table, n));
+  }
+  return entries;
+}
+// Prefer the table that exposes every layer; fall back to what older or different firmware offers.
+async function readKeyTable() {
+  if (device.collections.some((c) => c.outputReports.some((r) => r.reportId === V2_REPORT_ID))) {
+    const info = await requestV2(V2.INFO, 0);
+    const entries = info && info.status === 0 ? await readAll(TABLE.KEYS_V2) : [];
+    if (entries.length) return entries;
+  }
+  const entries = await readAll(TABLE.KEYMAP);
+  return entries.length ? entries : readAll(TABLE.BUTTONS);
+}
+// Read every slot name. Our slot is the one carrying our title, else one carrying an older version of it,
+// else the first slot with no name.
+async function readScriptSlots() {
+  const names = [];
+  let selected = null;
+  for (let n = 0; n < SCRIPT_SLOTS; n++) {
+    const r = await readWithRetry(() => request(CMD.SCRIPT_NAME, [0, n]), "script slot " + n);
+    if (r.status !== 0 || r.payload.length !== 2 + SCRIPT_NAME_BYTES || r.payload[1] !== n) return null;   // no script storage
+    if (r.payload[0] === 1) selected = n;
+    names.push(r.payload.slice(2));
+  }
+  const title = scriptTitleBytes();
+  const ours = names.findIndex((name) => sameBytes(name, title));
+  const older = names.findIndex(isOurScriptName);
+  const slot = ours >= 0 ? ours : older >= 0 ? older : names.findIndex((name) => name.every((b) => b === 0));
+  return slot < 0 ? null : { slot, installed: ours >= 0, outdated: ours < 0 && older >= 0, names, selected, writing: false, partial: false };
+}
+const scriptNeeded = () => Boolean(state.script) && !state.script.installed
+  && state.entries.some((e) => e.staged.some((l) => l.mode === scriptMode()));
+async function selectScriptSlot(slot, name) {
+  const w = await request(CMD.SCRIPT_NAME, [1, slot, ...name]);
+  if (!w || w.status !== 0) throw new Error("Script slot " + slot + ": the keypad did not accept the selection.");
+  const back = await request(CMD.SCRIPT_NAME, [0, slot]);
+  if (!back || back.status !== 0 || back.payload[0] !== 1 || !sameBytes(back.payload.slice(2), name)) {
+    throw new Error("Script slot " + slot + ": the keypad did not select it. No script was written.");
+  }
+  state.script.names[slot] = name;
+}
+async function readSelectedScript() {
+  const bytes = [];
+  for (let addr = 0; addr < 2 * SCRIPT_READ_BYTES; addr += SCRIPT_READ_BYTES) {
+    const r = await request(CMD.SCRIPT_DATA, [addr >> 8, addr & 0xFF]);
+    if (!r || r.status !== 0 || r.payload.length !== SCRIPT_READ_BYTES) throw new Error("Could not read the script slot.");
+    bytes.push(...r.payload);
+  }
+  return bytes;
+}
+// Put our script in its slot unless it is already there. Writes only into a slot that reads back empty
+// or that carries an older version of our own script, names the slot once the script is confirmed, then leaves the keypad's selected slot as it was found.
+// Keys staged to run the script follow it when it has to go to a different slot.
+function moveScriptSlot(slot) {
+  const from = scriptMode();
+  state.script.slot = slot;
+  for (const e of state.entries) for (const l of e.staged) if (l.mode === from) l.mode = scriptMode();
+}
+// A slot with no name can still hold bytes (a script someone left unnamed); such slots are skipped.
+const isBlankName = (name) => name.every((b) => b === 0);
+async function installScript() {
+  const script = state.script;
+  const previous = script.selected;
+  const candidates = [script.slot].concat(script.outdated ? [] :
+    script.names.map((name, n) => n).filter((n) => n > script.slot && isBlankName(script.names[n])));
+  let failed = false;
+  try {
+    for (const slot of candidates) {
+      await selectScriptSlot(slot, script.names[slot]);   // under its current name, so nothing changes yet
+      const found = await readSelectedScript();
+      if (!sameBytes(found, SCRIPT_SLOT_BYTES)) {
+        if (!script.outdated && found.some((b) => b !== 0)) continue;
+        moveScriptSlot(slot);
+        script.writing = true;
+        script.partial = true;   // until the read-back matches, saving would store a broken script
+        for (let addr = 0; addr < SCRIPT_SLOT_BYTES.length; addr += SCRIPT_WRITE_BYTES) {
+          const w = await request(CMD.SCRIPT_DATA, [addr >> 8, addr & 0xFF, ...SCRIPT_SLOT_BYTES.slice(addr, addr + SCRIPT_WRITE_BYTES)]);
+          if (!w || w.status !== 0) throw new Error("The keypad rejected the script write. No key was changed. Unplug and replug the keypad before saving.");
+        }
+        script.writing = false;
+        if (!sameBytes(await readSelectedScript(), SCRIPT_SLOT_BYTES)) {
+          throw new Error("The script did not read back correctly. No key was changed. Unplug and replug the keypad before saving.");
+        }
+        script.partial = false;
+        state.unsaved = true;
+      }
+      moveScriptSlot(slot);
+      await selectScriptSlot(slot, scriptTitleBytes());   // named only once its contents are confirmed
+      script.installed = true;
+      script.outdated = false;
+      return;
+    }
+    throw new Error("Every unnamed script slot already holds something, so the script was not installed. No key was changed.");
+  } catch (err) {
+    failed = true;
+    throw err;
+  } finally {
+    script.writing = false;
+    if (previous !== null && previous !== script.slot) {
+      try { await selectScriptSlot(previous, script.names[previous]); } catch (err) { if (!failed) throw err; }
+    }
+  }
+}
+// Runs one keypad operation at a time; every control is disabled meanwhile.
+async function exclusive(action) {
+  if (state.busy) return;
+  state.busy = true;
+  render();
+  try { await action(); } finally { state.busy = false; render(); }
+}
+const TESTED_MODEL = 88;
+const TESTED_FIRMWARE = ["1.2.26", "1.4.3"];
+function forgetKeypad() {
+  state.entries = [];
+  state.script = null;
+  state.unsaved = false;
+}
+function onDisconnect(event) {
+  if (event.device !== device) return;
+  device = null;
+  if (pending) { const p = pending; pending = null; p(null); }
+  if (pendingV2) { const p = pendingV2; pendingV2 = null; p.resolve(null); }
+  forgetKeypad();
+  setStatus("The keypad was unplugged. Anything written but not saved is gone. Plug it in and connect again.", "bad");
+  render();
+}
+async function connect() {
+  if ((dirtyEntries().length || state.unsaved) &&
+    !confirm("Reconnecting reloads the settings from the keypad. Edits not yet written will be lost. Continue?")) return;
+  const previousDevice = device, wasUnsaved = state.unsaved;
+  try {
+    if (DEMO !== null) {
+      device = new FakeDevice(DEMO !== "fw1226");
+    } else {
+      const picked = await navigator.hid.requestDevice({ filters: [{ vendorId: VENDOR_ID, usagePage: USAGE_PAGE }] });
+      device = picked.find((d) => d.collections.some((c) =>
+        c.usagePage === USAGE_PAGE && c.outputReports.some((r) => r.reportId === REPORT_ID))) || picked[0];
+      if (!device) { device = previousDevice; setStatus("No device selected.", "bad"); return; }
+      if (!device.opened) {
+        try { await device.open(); } catch (err) {
+          throw new Error("macOS refused to open the keypad (" + (err.message || err) + "). Allow this browser under " +
+            "System Settings > Privacy & Security > Input Monitoring, then quit and reopen the browser.");
+        }
+      }
+    }
+    if (previousDevice && previousDevice !== device) {
+      previousDevice.removeEventListener("inputreport", onInputReport);
+      if (previousDevice.opened && previousDevice.close) previousDevice.close().catch(() => {});
+    }
+    device.removeEventListener("inputreport", onInputReport);
+    device.addEventListener("inputreport", onInputReport);
+    setStatus("Reading…");
+    const check = await request(CMD.CHECK, []);
+    if (!check || check.status !== 0) throw new Error("The keypad did not answer. Replug it and try again.");
+    // Packed as major.minor.patch with 5 bits of minor and 6 bits of patch (2202 = 1.2.26).
+    const v = check.payload.length >= 2 ? check.payload[0] * 256 + check.payload[1] : null;
+    state.firmware = v === null ? null : (v >> 11) + "." + ((v >> 6) & 31) + "." + (v & 63);
+    state.model = check.payload.length >= 4 ? check.payload[2] * 256 + check.payload[3] : null;
+    if (state.model !== null && state.model !== TESTED_MODEL) {
+      throw new Error(device.productName + " is not a FiiO KB1K (model " + state.model + "). This page only supports the KB1K, so nothing was read or changed.");
+    }
+    const tested = TESTED_FIRMWARE.includes(state.firmware);
+    forgetKeypad();
+    state.entries = await readKeyTable();
+    state.layer = 0;
+    // Written-but-unsaved changes are still in the keypad's memory if it is the same keypad.
+    state.unsaved = wasUnsaved && device === previousDevice;
+    if (!state.entries.length) throw new Error("The keypad returned no key map.");
+    // Scripts were only verified on tested firmware, so the tap / long press script is not offered elsewhere.
+    state.script = tested ? await readScriptSlots() : null;
+    setStatus("Connected to " + device.productName + (state.firmware ? ", firmware " + state.firmware : "") +
+      ". " + state.entries.length + " controls loaded." +
+      (tested ? "" : " This firmware has not been tested with this page: key changes should work, but the tap / long press script is not offered. Download a backup first."),
+      tested ? "ok" : "warn");
+  } catch (err) {
+    forgetKeypad();   // nothing half-read stays editable
+    setStatus(err.message || String(err), "bad");
+  }
+}
+async function writeChanges() {
+  try {
+    if (scriptNeeded()) await installScript();
+    for (const entry of dirtyEntries()) {
+      const label = entryLabel(entry);
+      const t = entry.table;
+      const w = t.v2 ? await requestV2(V2.KEY, entry.number, writePayload(entry)) : await request(t.cmd, writePayload(entry));
+      if (!w) throw new Error(label + ": no reply to the write. Nothing further was sent.");
+      if (w.status !== 0) throw new Error(label + ": the keypad rejected the write (status 0x" + hex(w.status) + ").");
+      state.unsaved = true;
+      const back = await readEntryPayload(t, entry.number);
+      if (!back) throw new Error(label + ": could not read the setting back.");
+      const read = parseEntry(back, t, entry.number);
+      const matches = read.device.every((l, i) => sameLayer(l, entry.staged[i]));
+      entry.raw = read.raw;
+      entry.device = read.device;
+      if (!matches) throw new Error(label + ": the keypad did not keep the new setting. The table still shows your edit; the keypad has something else.");
+    }
+    setStatus("Written and confirmed by reading back. Test the keys, then save permanently.", "ok");
+  } catch (err) {
+    setStatus(err.message || String(err), "bad");
+  } finally {
+    render();
+  }
+}
+function discard() {
+  for (const e of state.entries) e.staged = cloneLayers(e.device);
+  setStatus("Changes discarded.", "");
+  render();
+}
+async function savePermanently() {
+  if (!confirm("Save the current settings to the keypad's memory? This replaces what is stored on the keypad.")) return;
+  try {
+    state.saveArmed = true;
+    const r = await request(CMD.SAVE, SAVE_PAYLOAD);
+    if (!r) throw new Error("No reply to the save command. Replug the keypad and reconnect to see what it kept.");
+    if (r.status !== 0) throw new Error("The keypad rejected the save (status 0x" + hex(r.status) + ").");
+    state.unsaved = false;
+    setStatus("Saved to the keypad.", "ok");
+  } catch (err) {
+    setStatus(err.message || String(err), "bad");
+  } finally {
+    state.saveArmed = false;
+    render();
+  }
+}
+function downloadJson(data, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  el("a", { href: url, download: filename }).click();
+  URL.revokeObjectURL(url);
+}
+function downloadBackup() {
+  const data = { tool: "kb1k-config", createdAt: new Date().toISOString(), firmware: state.firmware,
+    table: state.entries[0].table.name,
+    scriptSlot: state.script && state.script.installed ? state.script.slot : null,
+    entries: state.entries.map((e) => ({ number: e.number, label: entryLabel(e), raw: hexBytes(e.raw) })) };
+  downloadJson(data, "kb1k-backup-" + data.createdAt.slice(0, 10) + ".json");
+  setStatus("Backup downloaded. It holds the settings currently on the keypad.", "ok");
+}
+function stageBackup(text) {
+  const data = JSON.parse(text);
+  if (!data || !Array.isArray(data.entries)) throw new Error("This is not a KB1K backup file.");
+  const table = state.entries[0].table;
+  if (data.table !== table.name) {
+    throw new Error("This backup was made through a different key table (" + data.table + ") and cannot be loaded here.");
+  }
+  const staged = [];
+  for (const entry of state.entries) {
+    const saved = data.entries.find((b) => b.number === entry.number);
+    if (!saved) throw new Error("The backup has no entry for control " + entry.number + ".");
+    const raw = parseHex(saved.raw);
+    const sameHeader = raw.length === entry.raw.length && raw.slice(table.address, table.header).every((b, i) => b === entry.raw[i + table.address]);
+    if (!sameHeader || raw.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) {
+      throw new Error("The backup does not match this keypad (control " + entry.number + ").");
+    }
+    const layers = parseEntry(raw, table, entry.number).device;
+    // Keys that ran our script point at the slot it had then; point them at where it is now.
+    if (Number.isInteger(data.scriptSlot)) {
+      for (const l of layers) {
+        if (l.mode !== SCRIPT_MODE_BASE + data.scriptSlot) continue;
+        if (!state.script) throw new Error("The backup uses the tap / long press script, which this keypad cannot take.");
+        l.mode = scriptMode();
+      }
+    }
+    staged.push(layers);
+  }
+  state.entries.forEach((e, i) => { e.staged = staged[i]; });
+}
+async function loadBackup(file) {
+  try {
+    stageBackup(await file.text());
+    setStatus("Backup loaded into the table. Review it, then write to the keypad.", "ok");
+  } catch (err) {
+    setStatus(err.message || String(err), "bad");
+  } finally {
+    $("restore").value = "";
+    render();
+  }
+}
+
+// ---- Self-test (runs on load, needs no device) -----------------------------
+function selfTest() {
+  const failures = [];
+  const check = (ok, name) => { if (!ok) failures.push(name); };
+  const saved = { entries: state.entries, saveArmed: state.saveArmed, script: state.script };
+  try {
+    const raw = parseHex("00 00 01 00 BA 13 6C 07 00 00 08 07 08 07 64 00 03 00 0F 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00");
+    const entry = parseEntry(raw, TABLE.KEYMAP, 0);
+    const button = parseEntry(parseHex("00 03 03 00 08 00 00 00"), TABLE.BUTTONS, 3);
+    // Middle key as read from a real KB1K over the newer protocol.
+    const key2 = parseEntry(parseHex("01 00 00 00 4E 0C 6C 07 08 07 08 07 64 00 00 00 42 00 00 00 00 00 0C 81 03 00 00 00 00 00 00 00 "
+      + "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"), TABLE.KEYS_V2, 1);
+    state.entries = [entry, button, key2];
+    check(key2.device.length === 5 && key2.device[0].mode === 66 && key2.device[0].values.join() === "0,0,12,129" && key2.device[1].mode === 3, "parse newer key");
+    key2.staged[1] = { mode: MODE.KEYBOARD, values: [8, 6, 0, 0] };
+    const kp = writePayload(key2);
+    check(kp[0] === 1 && kp[16] === 66 && kp[24] === 1 && kp[28] === 8 && kp[29] === 6 && kp.length === 56 && isAllowedV2(V2.KEY, 1, kp), "newer key write");
+    const kpHeader = kp.slice(); kpHeader[4] ^= 1;
+    const kpReserved = kp.slice(); kpReserved[25] = 1;
+    check(!isAllowedV2(V2.KEY, 1, kpHeader) && !isAllowedV2(V2.KEY, 1, kpReserved) && !isAllowedV2(V2.KEY, 2, kp)
+      && !isAllowedV2(V2.KEY, 1, kp.slice(0, 40)) && !isAllowedV2(0x0D, 0, []) && !isAllowedV2(0x11, 1, kp), "refuse bad newer writes");
+    const v2pkt = buildV2Packet(V2.KEY, 1, []);
+    check(isAllowedV2(V2.INFO, 0, []) && hexBytes(v2pkt.subarray(0, 8)) === "21 03 35 04 04 00 10 01", "newer read packet");
+    check(button.device.length === 1 && button.device[0].mode === 3 && button.device[0].values[0] === 8, "parse button");
+    button.staged[0] = { mode: MODE.SWITCH_LAYER, values: [1, 0, 0, 0] };
+    const bp = writePayload(button);
+    check(bp.join() === "1,3,129,0,1,0,0,0" && isAllowed(CMD.BUTTONS, bp), "button write");
+    const bpBad = bp.slice(); bpBad[3] = 1;
+    check(!isAllowed(CMD.BUTTONS, bpBad) && !isAllowed(CMD.BUTTONS, [1, 0, 1, 0, 0, 0, 0, 0]) && !isAllowed(CMD.KEYMAP, bp), "refuse bad button writes");
+    // The hold-while-pressed script that was confirmed working on a real KB1K, byte for byte.
+    const proven = assemble([[OP.MOV8, REG.R0, 250], "wait", [OP.SLEEP, 1], [OP.JNZ, REG.KEY_IO, { to: "tap" }],
+      [OP.DJNZ, REG.R0, { to: "wait" }], [OP.MOV8, REG.SYS_KEY_LAY, 1], [OP.WAIT_IF_PRESS], [OP.MOV8, REG.SYS_KEY_LAY, 0],
+      [OP.EXIT], "tap", [OP.PRESS_MU, 12], [OP.SLEEP, 35], [OP.RELEASE_MU, 12], [OP.EXIT]]).bytes;
+    check(proven.join() === "111,4,250,6,1,81,10,0,21,82,4,0,3,111,22,1,250,111,22,0,255,19,12,6,35,27,12,255", "assembler matches proven script");
+    check(SCRIPT_IMAGE.length <= 2 * SCRIPT_READ_BYTES && SCRIPT_IMAGE[SCRIPT_IMAGE.length - 5] === 0
+      && SCRIPT_IMAGE.every((b) => Number.isInteger(b) && b >= 0 && b <= 255), "script image");
+    const title = scriptTitleBytes(), blank = new Array(SCRIPT_NAME_BYTES).fill(0), other = blank.slice(); other[0] = 65;
+    state.script = null;
+    check(isAllowed(CMD.SCRIPT_NAME, [0, 63]) && !isAllowed(CMD.SCRIPT_NAME, [0, 64]) && !isAllowed(CMD.SCRIPT_NAME, [1, 2, ...title]), "script names before connect");
+    state.script = { slot: 2, installed: false, outdated: false, names: [other, other, blank, blank], selected: 0, writing: false };
+    check(kindOf({ mode: 66, values: [0, 0, 12, 129] }) === "taplayer" && kindOf({ mode: 67, values: [0, 0, 0, 0] }) === "other"
+      && tapLayerDefault().mode === 66 && kindOf(tapMediaKeyDefault()) === "tapmediakey", "tap/hold script kinds");
+    check(isAllowed(CMD.SCRIPT_NAME, [1, 2, ...title]) && isAllowed(CMD.SCRIPT_NAME, [1, 0, ...other]) && isAllowed(CMD.SCRIPT_NAME, [1, 2, ...blank]), "allow slot selection");
+    check(!isAllowed(CMD.SCRIPT_NAME, [1, 0, ...title]) && !isAllowed(CMD.SCRIPT_NAME, [1, 1, ...blank]) && !isAllowed(CMD.SCRIPT_NAME, [1, 2, ...title.slice(0, 32)]), "refuse renaming other slots");
+    check(isAllowed(CMD.SCRIPT_DATA, [0, 0]) && isAllowed(CMD.SCRIPT_DATA, [0, 60]) && !isAllowed(CMD.SCRIPT_DATA, [0, 120]), "script reads");
+    const chunk = [0, 0, ...SCRIPT_IMAGE.slice(0, SCRIPT_WRITE_BYTES)], tail = [0, 108, ...SCRIPT_SLOT_BYTES.slice(108)];
+    check(!isAllowed(CMD.SCRIPT_DATA, chunk), "refuse script write outside an install");
+    state.script.writing = true;
+    const wrong = chunk.slice(); wrong[5] ^= 1;
+    check(isAllowed(CMD.SCRIPT_DATA, chunk) && isAllowed(CMD.SCRIPT_DATA, tail) && !isAllowed(CMD.SCRIPT_DATA, wrong)
+      && !isAllowed(CMD.SCRIPT_DATA, [0, 1, ...SCRIPT_IMAGE.slice(0, 10)]) && !isAllowed(CMD.SCRIPT_DATA, [0, 200, 1]), "script writes must match the script");
+    state.script = null;
+    check(kindOf({ mode: 4, values: [0, 4, 0, 5] }) === "tapkey" && kindOf({ mode: 5, values: [12, 15, 0, 0] }) === "tapmedia", "tap/hold kinds");
+    check(entry.device.length === 5 && entry.device[0].mode === 3 && entry.device[0].values[0] === 15, "parse");
+    check(!isDirty(entry), "clean after parse");
+    entry.staged[0] = { mode: MODE.KEYBOARD, values: [8, 6, 0, 0] };   // Cmd+C
+    const p = writePayload(entry);
+    check(p[0] === 1 && p[16] === 1 && p[17] === 0 && p[18] === 8 && p[19] === 6 && p.length === 46, "write payload");
+    check(p.slice(2, 16).every((b, i) => b === raw[i + 2]), "header preserved");
+    check(isAllowed(CMD.KEYMAP, p), "allow valid write");
+    const pkt = buildPacket(CMD.KEYMAP, p);
+    let sum = REPORT_ID + CMD.KEYMAP + 46; for (const b of p) sum += b;
+    check(pkt[1] === 46 && pkt[48] === (sum & 0xFF), "checksum");
+    const badHeader = p.slice(); badHeader[4] ^= 1;
+    check(!isAllowed(CMD.KEYMAP, badHeader), "refuse changed header");
+    const badReserved = p.slice(); badReserved[17] = 1;
+    check(!isAllowed(CMD.KEYMAP, badReserved), "refuse changed reserved byte");
+    const otherKey = p.slice(); otherKey[1] = 9;
+    check(!isAllowed(CMD.KEYMAP, otherKey), "refuse unknown entry");
+    check(!isAllowed(CMD.KEYMAP, p.slice(0, 40)), "refuse short write");
+    check(isAllowed(CMD.KEYMAP, [0, 5]) && isAllowed(CMD.CHECK, []), "allow reads");
+    state.saveArmed = false;
+    check(!isAllowed(CMD.SAVE, SAVE_PAYLOAD), "refuse unarmed save");
+    state.saveArmed = true;
+    check(isAllowed(CMD.SAVE, SAVE_PAYLOAD) && !isAllowed(CMD.SAVE, [0, 0]), "armed save only with exact payload");
+    for (const [c, pl] of [[0x00, [1, 2, 3, 4]], [0x07, [1, 0]], [0x08, [1]], [0x0B, [0, 0]], [0xF0, [0, 0, 255]], [0xF1, [2, 0]], [0xFE, [1, 0]], [0xFF, []]]) {
+      check(!isAllowed(c, pl), "refuse cmd 0x" + hex(c));
+    }
+  } catch (err) {
+    failures.push("exception: " + err.message);
+  } finally {
+    state.entries = saved.entries;
+    state.saveArmed = saved.saveArmed;
+    state.script = saved.script;
+  }
+  return failures;
+}
+
+// ---- Startup ---------------------------------------------------------------
+const DEMO = new URLSearchParams(location.search).get("demo");   // "fw143" (default) or "fw1226"
+const failures = selfTest();
+window.__selfTest = failures;
+$("demo").hidden = DEMO === null;
+if (failures.length) {
+  $("selftest").textContent = "Self-test FAILED: " + failures.join("; ") + ". Connecting is disabled.";
+  $("selftest").className = "bad";
+  state.cannotConnect = true;
+} else {
+  if (DEMO === null && !("hid" in navigator)) {
+    state.cannotConnect = true;
+    setStatus("This browser cannot talk to USB keypads (it has no WebHID). Open the page in Chrome or Edge on a desktop computer, or try the demo linked above.", "bad");
+  }
+}
+// Key tester: the 12 most recent key presses seen by the page.
+const keyTestLines = [];
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  const mods = [e.ctrlKey && "Ctrl", e.shiftKey && "Shift", e.altKey && "Option", e.metaKey && "Cmd"].filter(Boolean);
+  keyTestLines.unshift(new Date().toLocaleTimeString() + "   " + mods.concat(e.code || e.key).join(" + "));
+  keyTestLines.length = Math.min(keyTestLines.length, 12);
+  $("keytest").textContent = keyTestLines.join("\n");
+});
+$("connect").addEventListener("click", () => exclusive(connect));
+$("write").addEventListener("click", () => exclusive(writeChanges));
+$("discard").addEventListener("click", discard);
+$("save").addEventListener("click", () => exclusive(savePermanently));
+$("restoreBtn").addEventListener("click", () => $("restore").click());
+if ("hid" in navigator) navigator.hid.addEventListener("disconnect", onDisconnect);
+window.addEventListener("beforeunload", (e) => {
+  if (dirtyEntries().length || state.unsaved) e.preventDefault();
+});
+$("backup").addEventListener("click", downloadBackup);
+$("restore").addEventListener("change", (e) => { if (e.target.files[0]) loadBackup(e.target.files[0]); });
+render();
+</script>
+</body>
+</html>
